@@ -1,10 +1,10 @@
-# Chunking PDF pages and video captions
+# Chunking and embedding PDF pages and video captions
 
 For developers who build Looma's search index. After reading this, you can chunk the output of the PDF and video
-extraction steps, read the result, and tell why a row was rejected. Embedding, Qdrant and snapshots come in later
-changes.
+extraction steps, embed the chunks, read the results, and tell why a row was rejected. Qdrant and snapshots come in
+later changes.
 
-Last verified: 2026-11-30 on branch `feat/p5-09-chunking` (based on a8a5400b)
+Last verified: 2026-11-30 on branch `feat/p5-10-chunk-embeddings` (based on 0771c3bd)
 
 ## What it does
 
@@ -114,9 +114,9 @@ Default sizes (200/50). "Two or more pages" is the share of chunks that list mor
 | Input | Model | Chunks | Median | Largest | Limit | Two or more pages | Under 60 tokens |
 |---|---|---|---|---|---|---|---|
 | 44 pilot pages, transcripts | e5-small | 109 | 184 | 199 | 512 | 12% | 3 |
-| 44 pilot pages, text layer | e5-small | 102 | 181 | 199 | 512 | 12% | 2 |
+| 44 pilot pages, text layer | e5-small | 102 | 182 | 199 | 512 | 12% | 2 |
 | 467 catalog pages | e5-small | 1,104 | 179 | 199 | 512 | 11% | 19 |
-| 44 pilot pages, transcripts | mpnet | 94 | 184 | 200 | 384 | 14% | 5 |
+| 44 pilot pages, transcripts | mpnet | 94 | 185 | 200 | 384 | 14% | 5 |
 | 44 pilot pages, text layer | mpnet | 89 | 185 | 200 | 384 | 15% | 4 |
 | 467 catalog pages | mpnet | 1,002 | 180 | 200 | 384 | 12% | 31 |
 
@@ -133,3 +133,56 @@ hash. Between 15% and 27% of chunks end without a sentence end (headings and tab
 - A word hyphenated across two pages keeps its hyphen (1 case in the pilot transcripts).
 - A caption or figure text at a page end can sit inside the sentence it interrupts.
 - Input is English today; the Devanagari danda ends a sentence, but no real Nepali pages were chunked.
+
+# Embedding
+
+## What it does
+
+```text
+data/chunks/<run_id>/  (one kind: PDF or video)
+      │ check the model files (pinned SHA-256) ─► differs: stop
+      │ check the chunks ─► changed, incomplete, mixed, old chunker, wrong model: stop
+      ▼
+LangChain Embeddings: e5-small (ONNX, full size) or mpnet (baseline)
+      │ check the vectors: count, size, finite, length 1 ─► bad: stop
+      ▼
+data/vectors/<run_id>/  chunks.jsonl (exact copy) + vectors.npy + manifest.json   (only with --write)
+```
+
+- Row i of `vectors.npy` belongs to line i of `chunks.jsonl`. Only the text is embedded; the metadata is copied unchanged.
+- PDF and video are embedded in separate runs. A run that holds both stops.
+- The run is written to `<run_id>.partial`, read back, and then renamed. A finished folder is a whole one.
+- Local files only: no MongoDB, no Qdrant, no network, no downloads.
+- Search must embed its queries with the same `load_embeddings()`. The e5 query and passage prefixes differ.
+
+## Run it
+
+```bash
+python -m appai.cli.embed_chunks --chunks data/chunks/<run> --profile e5-small --model-dir <folder>
+```
+
+Add `--write` to write the output. `--threads` (4), `--out` (`data/vectors`) and `--run-id` are optional. `CODE_COMMIT`
+is recorded in the manifest. Exit codes: `0` done; `1` the chunks or the vectors failed a check; `2` a setting is wrong.
+
+| Profile | Model folder must hold | Needs |
+|---|---|---|
+| `e5-small` | `model.fp32.onnx` (`onnx/model.onnx` of the pinned revision) and `tokenizer.json` | `onnxruntime` |
+| `mpnet` | the Hugging Face snapshot folder | `sentence-transformers` |
+
+The pinned revisions and hashes are in `appai/common/embedding_profiles.py`.
+
+## Why it is built this way
+
+- **Full-size e5-small, one text at a time.** Its vectors are bit-identical across reruns, order and 1 or 4 threads.
+  The int8 file's vectors changed with the batch (cosine down to 0.9961; 109 pilot chunks, dev machine).
+- **Checks before and after.** Blank text, a wrong prefix or text over the limit gives a valid-looking vector.
+
+## Known limits
+
+- Tested on PDF chunks of 44 English pilot pages. Video was tested with made-up rows only. Nepali was not tested.
+- `onnxruntime` is pinned in `requirements.txt` but no image was rebuilt with it; the tests used a copied package.
+- The ONNX model was not compared with the original PyTorch model.
+- Bit-identical vectors were checked on x86 only.
+- An mpnet query over 384 tokens is cut silently (mpnet is the baseline); e5-small refuses it.
+- Search quality: [embedding pilot](experiments/2026-11-30-embedding-pilot.md). The simple per-page splitter did better
+  at hit@1.
