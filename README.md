@@ -136,6 +136,10 @@ make translate-captions
 
 Reads textbook chapters and PDF activities page by page from a local content folder and writes one JSON record per page. It writes nothing to MongoDB or Qdrant. See [docs/pdf-ingest.md](docs/pdf-ingest.md).
 
+#### Chunk PDF Pages and Video Captions
+
+Splits extracted PDF pages and video captions into chunks that fit the embedding model. It reads and writes local files only. See [docs/chunk-index-pipeline.md](docs/chunk-index-pipeline.md).
+
 ## More Developer Notes
 
 When importing a `common` library from `cli`, use a relative import: `from ..common.generate import generate_vectors`
