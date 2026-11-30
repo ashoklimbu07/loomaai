@@ -7,6 +7,7 @@ langchain-text-splitters==0.3.8
 langchain-google-genai==2.1.5
 langchain-huggingface==0.3.0
 langchain-ollama==0.3.3
+onnxruntime==1.31.1
 ollama
 langchain-openai==0.3.24
 bs4==0.0.2

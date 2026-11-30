@@ -30,11 +30,12 @@ from importlib.metadata import version
 
 from ..common.chunk_sources import PDF, load_sources
 from ..common.chunking import SCHEMA, ChunkConfig, ChunkError, TokenCounter, build_chunk_chain
+from ..common.embedding_profiles import PROFILES as MODELS
 
 logger = logging.getLogger(__name__)
 
-# Token limit and passage prefix of each model (its model card). PR 2 adds the revisions used to embed.
-PROFILES = {"e5-small": (512, "passage: "), "mpnet": (384, "")}
+# Token limit and passage prefix of each model.
+PROFILES = {name: (model.max_tokens, model.passage_prefix) for name, model in MODELS.items()}
 DEFAULT_OUT_DIR = os.path.join("data", "chunks")
 RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,120}")
 
