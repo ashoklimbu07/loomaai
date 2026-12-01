@@ -140,6 +140,10 @@ Reads textbook chapters and PDF activities page by page from a local content fol
 
 Splits extracted PDF pages and video captions into chunks that fit the embedding model. It reads and writes local files only. See [docs/chunk-index-pipeline.md](docs/chunk-index-pipeline.md).
 
+#### Store Chunks in Qdrant
+
+Stores one embedding run in Qdrant, one point per chunk with its vector and metadata. Covers the Qdrant setup too. See [docs/qdrant.md](docs/qdrant.md).
+
 ## More Developer Notes
 
 When importing a `common` library from `cli`, use a relative import: `from ..common.generate import generate_vectors`

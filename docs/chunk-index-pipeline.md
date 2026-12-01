@@ -1,8 +1,8 @@
 # Chunking and embedding PDF pages and video captions
 
 For developers who build Looma's search index. After reading this, you can chunk the output of the PDF and video
-extraction steps, embed the chunks, read the results, and tell why a row was rejected. Qdrant and snapshots come in
-later changes.
+extraction steps, embed the chunks, read the results, and tell why a row was rejected. Storing the
+vectors is in [qdrant.md](qdrant.md). Snapshots come in a later change.
 
 Last verified: 2026-11-30 on branch `feat/p5-10-chunk-embeddings` (based on 0771c3bd)
 
