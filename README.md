@@ -147,6 +147,7 @@ Stores one embedding run in Qdrant, one point per chunk with its vector and meta
 #### Search the Stored Chunks
 
 Finds the stored chunks closest in meaning to a question. See [docs/retrieval.md](docs/retrieval.md).
+Each result has a link to its video or PDF. See [docs/content-resolver.md](docs/content-resolver.md).
 
 ## More Developer Notes
 
