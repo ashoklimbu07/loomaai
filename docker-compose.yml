@@ -14,6 +14,9 @@ services:
       - MONGO_URI=mongodb://looma-db:27017
       - MONGO_DB=looma
       - DATADIR=/app/data/files
+      - SEARCH_PROFILE=${SEARCH_PROFILE:-mpnet}
+      - SEARCH_MODEL_DIR=/models/${SEARCH_PROFILE:-mpnet}
+      - CONTENT_BASE_URL=${CONTENT_BASE_URL:-}
       - OLLAMA_URL=http://looma-ollama:11434
     image: loomaai:latest
     container_name: looma-streamlit
@@ -22,6 +25,7 @@ services:
     volumes:
       - ./data:/app/data
       - ./appai:/app/appai
+      - ${SEARCH_MODELS:-${HOME}/models}:/models:ro # one folder per embedding model
     restart: always
     tty: true
     networks:
