@@ -144,6 +144,12 @@ Splits extracted PDF pages and video captions into chunks that fit the embedding
 
 Stores one embedding run in Qdrant, one point per chunk with its vector and metadata. Covers the Qdrant setup too. See [docs/qdrant.md](docs/qdrant.md).
 
+#### Search the Stored Chunks
+
+Finds the stored chunks closest in meaning to a question. See [docs/retrieval.md](docs/retrieval.md).
+Each result has a link to its video or PDF. See [docs/content-resolver.md](docs/content-resolver.md).
+The app's Search page shows them as cards. See [docs/search-ui.md](docs/search-ui.md).
+
 ## More Developer Notes
 
 When importing a `common` library from `cli`, use a relative import: `from ..common.generate import generate_vectors`
