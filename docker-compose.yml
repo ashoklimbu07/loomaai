@@ -43,7 +43,7 @@ services:
       - loomanet
   looma-qdrant:
     # image: ghcr.io/looma/loomadb:latest
-    image: qdrant/qdrant:latest
+    image: qdrant/qdrant:v1.12.6
     container_name: looma-qdrant
     ports:
       - 46333:6333
