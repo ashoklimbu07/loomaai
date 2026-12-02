@@ -25,7 +25,7 @@ from ..common.chunk_index import (ChunkIndexError, check_collection, delete_poin
 logger = logging.getLogger(__name__)
 
 DEFAULT_URL = "http://localhost:46333"  # the port docker-compose.yml publishes
-TIMEOUT = 60  # seconds
+TIMEOUT = int(os.getenv("QDRANT_TIMEOUT", "60"))  # seconds
 
 
 def parse_args(argv: list[str] | None) -> argparse.Namespace:

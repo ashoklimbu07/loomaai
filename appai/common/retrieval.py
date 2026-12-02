@@ -24,11 +24,15 @@ from .embedding_profiles import Profile
 
 # Cosine scores of different models can't be compared, so a cutoff belongs to one model. The e5-small value is
 # provisional and a weak filter: its off-topic scores overlap its on-topic ones. See docs/retrieval.md.
-MIN_SCORES = {"mpnet": 0.40, "e5-small": 0.80}
+MIN_SCORES = {"mpnet": 0.40, "e5-small": 0.84}
 
 
 class RetrievalError(Exception):
     """The question can't be searched."""
+
+
+class NotIndexedError(RetrievalError):
+    """Nothing of this kind has been stored yet."""
 
 
 @dataclass(frozen=True)
@@ -104,7 +108,7 @@ class DenseRetriever:
         if tokens > self._counter.max_tokens:  # mpnet would drop the rest silently
             raise RetrievalError(f"the question has {tokens} tokens, over the limit {self._counter.max_tokens}")
         if not self._client.collection_exists(self._collection):
-            raise RetrievalError(f"collection {self._collection} doesn't exist; run appai.cli.index_chunks first")
+            raise NotIndexedError(f"collection {self._collection} doesn't exist; run appai.cli.index_chunks first")
         groups = self._client.query_points_groups(
             self._collection, query=self._embeddings.embed_query(question), group_by="item_id",
             limit=self._config.items, group_size=self._config.chunks_per_item,
@@ -116,13 +120,13 @@ class DenseRetriever:
         return sorted(results, key=lambda item: item.score, reverse=True)
 
 
-def build_retriever(client: QdrantClient, source_type: str, profile: Profile, model_dir: str,
-                    min_score: float | None = None, **limits: int) -> Retriever:
-    """Builds the default retriever for one kind of content.
+def build_retrievers(client: QdrantClient, source_types: tuple[str, ...], profile: Profile, model_dir: str,
+                     min_score: float | None = None, **limits: int) -> dict[str, Retriever]:
+    """Builds one retriever per kind of content. They share the model, so it is loaded once.
 
     Args:
         client: Qdrant.
-        source_type: "video" or "pdf".
+        source_types: "video", "pdf" or both.
         profile: the model that made the stored vectors.
         model_dir: folder with that model's pinned files.
         min_score: cutoff; None uses the model's own.
@@ -139,4 +143,11 @@ def build_retriever(client: QdrantClient, source_type: str, profile: Profile, mo
     config = RetrievalConfig(min_score, **limits)
     embeddings = load_embeddings(profile, model_dir)
     counter = TokenCounter(os.path.join(model_dir, "tokenizer.json"), profile.max_tokens, profile.query_prefix)
-    return DenseRetriever(client, collection_name(source_type, profile), embeddings, counter, config)
+    return {kind: DenseRetriever(client, collection_name(kind, profile), embeddings, counter, config)
+            for kind in source_types}
+
+
+def build_retriever(client: QdrantClient, source_type: str, profile: Profile, model_dir: str,
+                    min_score: float | None = None, **limits: int) -> Retriever:
+    """Builds the retriever for one kind of content. See build_retrievers."""
+    return build_retrievers(client, (source_type,), profile, model_dir, min_score, **limits)[source_type]
