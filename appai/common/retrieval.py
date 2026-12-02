@@ -4,7 +4,8 @@ What: a Retriever turns a question into the best chunks, grouped by item (one vi
 one Qdrant query: dense search, then a minimum score, grouped by item.
 Why: callers (command line, app, RAG) depend on Retriever and ItemResult only, so another method can replace the dense
 one without changing them.
-How: imported by appai/cli/search_chunks.py. build_retriever() makes the default one.
+How: imported by appai/cli/search_chunks.py and the Search page. build_retriever() makes the default one;
+ready_profiles() lists the models a search can use.
 Inputs: a QdrantClient with a collection of appai/cli/index_chunks.py, and the local folder of the same model.
 Outputs: ItemResult objects, best first; an empty list when nothing reaches the minimum score.
 Side effects: reads local files and Qdrant. Writes nothing.
@@ -20,11 +21,7 @@ from qdrant_client import QdrantClient, models
 from .chunk_embeddings import load_embeddings
 from .chunk_index import collection_name
 from .chunking import TokenCounter
-from .embedding_profiles import Profile
-
-# Cosine scores of different models can't be compared, so a cutoff belongs to one model. The e5-small value is
-# provisional and a weak filter: its off-topic scores overlap its on-topic ones. See docs/retrieval.md.
-MIN_SCORES = {"mpnet": 0.40, "e5-small": 0.84}
+from .embedding_profiles import PROFILES, Profile
 
 
 class RetrievalError(Exception):
@@ -78,8 +75,10 @@ class ItemResult:
 class Retriever(Protocol):
     """What callers may rely on."""
 
-    def search(self, question: str, filters: SearchFilters = SearchFilters()) -> list[ItemResult]:
-        """Returns the best items, best first. Raises RetrievalError when the question can't be searched."""
+    def search(self, question: str, filters: SearchFilters = SearchFilters(),
+               min_score: float | None = None, items: int | None = None) -> list[ItemResult]:
+        """Returns the best items, best first. min_score and items override the config for this search only; None
+        keeps it. Raises RetrievalError when the question can't be searched."""
 
 
 def build_filter(filters: SearchFilters) -> models.Filter | None:
@@ -99,8 +98,17 @@ class DenseRetriever:
         self._client, self._collection, self._embeddings = client, collection, embeddings
         self._counter, self._config = counter, config
 
-    def search(self, question: str, filters: SearchFilters = SearchFilters()) -> list[ItemResult]:
+    def search(self, question: str, filters: SearchFilters = SearchFilters(),
+               min_score: float | None = None, items: int | None = None) -> list[ItemResult]:
         """See Retriever."""
+        if min_score is None:
+            min_score = self._config.min_score
+        elif not -1 <= min_score <= 1:
+            raise RetrievalError(f"min_score {min_score} is not from -1 to 1")
+        if items is None:
+            items = self._config.items
+        elif items < 1:
+            raise RetrievalError(f"items {items} is less than 1")
         question = question.strip()
         if not question:
             raise RetrievalError("the question is empty")
@@ -111,8 +119,8 @@ class DenseRetriever:
             raise NotIndexedError(f"collection {self._collection} doesn't exist; run appai.cli.index_chunks first")
         groups = self._client.query_points_groups(
             self._collection, query=self._embeddings.embed_query(question), group_by="item_id",
-            limit=self._config.items, group_size=self._config.chunks_per_item,
-            score_threshold=self._config.min_score, query_filter=build_filter(filters), with_payload=True).groups
+            limit=items, group_size=self._config.chunks_per_item,
+            score_threshold=min_score, query_filter=build_filter(filters), with_payload=True).groups
         results = []
         for group in groups:
             chunks = [ChunkResult(hit.score, hit.payload["text"], hit.payload) for hit in group.hits]
@@ -137,7 +145,7 @@ def build_retrievers(client: QdrantClient, source_types: tuple[str, ...], profil
         OSError: a model file is missing.
     """
     if min_score is None:
-        min_score = MIN_SCORES.get(profile.name)
+        min_score = profile.min_score
         if min_score is None:
             raise ValueError(f"no minimum score was measured for {profile.name}; give one")
     config = RetrievalConfig(min_score, **limits)
@@ -151,3 +159,17 @@ def build_retriever(client: QdrantClient, source_type: str, profile: Profile, mo
                     min_score: float | None = None, **limits: int) -> Retriever:
     """Builds the retriever for one kind of content. See build_retrievers."""
     return build_retrievers(client, (source_type,), profile, model_dir, min_score, **limits)[source_type]
+
+
+def ready_profiles(client: QdrantClient, models_dir: str, source_types: tuple[str, ...]) -> list[Profile]:
+    """The models a search can use, in PROFILES order.
+
+    A model is ready when it has a cutoff, all its pinned files are in <models_dir>/<name>, and at least one of the
+    kinds has its collection in Qdrant. The files are only checked to exist here; build_retrievers() checks their
+    hashes when the model is loaded, so listing stays fast.
+    """
+    stored = {collection.name for collection in client.get_collections().collections}
+    return [profile for profile in PROFILES.values()
+            if profile.min_score is not None
+            and all(os.path.isfile(os.path.join(models_dir, profile.name, name)) for name in profile.files)
+            and any(collection_name(kind, profile) in stored for kind in source_types)]
