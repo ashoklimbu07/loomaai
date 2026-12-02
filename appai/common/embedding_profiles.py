@@ -1,8 +1,9 @@
 """The embedding models the index may use, each pinned to exact files.
 
-What: one Profile per model: revision, file hashes, vector size, token limit and text prefixes.
+What: one Profile per model: revision, file hashes, vector size, token limit, text prefixes and search cutoff.
 Why: passages and queries must use the same model and prefixes. A mismatch raises no error; it only makes search worse.
-How: imported by appai/cli/chunk.py (limits) and appai/cli/embed_chunks.py; no command of its own.
+How: imported by the chunk, embed, index and search steps; no command of its own. To try another model, add a Profile
+here, put its files in <models folder>/<name>, and run the pipeline with --profile <name>; search then offers it.
 Inputs: verify_model() reads the files of a local model folder.
 Outputs: PROFILES.
 Side effects: reads local files only. No network, no downloads.
@@ -30,8 +31,12 @@ class Profile:
     query_prefix: str
     files: dict[str, str]
     packages: tuple[str, ...]  # their versions are recorded with the vectors
+    # Lowest cosine score search keeps. Scores of different models can't be compared, so each model has its own,
+    # measured on its own results (docs/retrieval.md). None: not measured yet, so search doesn't offer the model.
+    min_score: float | None = None
 
 
+# e5-small's cutoff is provisional and a weak filter: its off-topic scores overlap its on-topic ones.
 # e5-small uses the full-size ONNX file: the int8 file's vectors change with the batch they are in (measured
 # 2026-11-30, cosine down to 0.9961), the full-size file's do not.
 PROFILES = {profile.name: profile for profile in (
@@ -40,7 +45,7 @@ PROFILES = {profile.name: profile for profile in (
         license="mit", runtime=ONNX, dims=384, max_tokens=512, passage_prefix="passage: ", query_prefix="query: ",
         files={"model.fp32.onnx": "ca456c06b3a9505ddfd9131408916dd79290368331e7d76bb621f1cba6bc8665",
                "tokenizer.json": "0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39"},
-        packages=("onnxruntime",)),
+        packages=("onnxruntime",), min_score=0.84),
     # English only; kept as the prototype's baseline.
     Profile(
         name="mpnet", repo="sentence-transformers/all-mpnet-base-v2",
@@ -54,7 +59,7 @@ PROFILES = {profile.name: profile for profile in (
                "tokenizer.json": "b8be2c30ba5dd723a6d5ee26d013da103d5408d92ddcb23747622f9e48f1d842",
                "tokenizer_config.json": "67f2ff7e223518e729869bb3a70f0caf8368fe549383fc11cfe2dfb42fffc268",
                "special_tokens_map.json": "9ef40e9c160511bf3f46ceb71f1471dafa1e9473d5120bb816c36b2efa75f8ba"},
-        packages=("langchain-huggingface", "sentence-transformers", "transformers", "torch")),
+        packages=("langchain-huggingface", "sentence-transformers", "transformers", "torch"), min_score=0.40),
 )}
 
 
