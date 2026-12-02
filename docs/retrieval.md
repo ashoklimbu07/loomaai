@@ -49,7 +49,8 @@ The score shows closeness in meaning. It is not a percentage.
 | Model | Cutoff |
 |---|---|
 | `mpnet` | 0.40 |
-| `e5-small` | 0.80 |
+| `e5-small` | 0.84 |
 
 These are only starting values. We will test and adjust them, and document the final cutoffs later in a separate doc.
-With e5-small, many off-topic questions still pass 0.80 (for example, `how do I cook rice`).
+With e5-small, some off-topic questions still pass 0.84 (for example, `how do magnets work`), and a few heredity
+questions get no result (for example, `what is Hardy Weinberg`).

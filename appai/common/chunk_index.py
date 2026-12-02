@@ -21,8 +21,8 @@ from qdrant_client import QdrantClient, models
 from .chunk_embeddings import MANIFEST_FILE, VECTORS_SCHEMA, EmbeddingError, check_vectors, read_vectors
 from .embedding_profiles import PROFILES, Profile
 
-BATCH = 100           # points per request
-TOLERANCE = 1e-5      # Qdrant scales vectors to length 1 again when it stores them
+BATCH = int(os.getenv("QDRANT_BATCH", "100"))             # points per request
+TOLERANCE = float(os.getenv("QDRANT_TOLERANCE", "1e-5"))  # Qdrant scales vectors to length 1 again when it stores them
 
 
 class ChunkIndexError(Exception):
