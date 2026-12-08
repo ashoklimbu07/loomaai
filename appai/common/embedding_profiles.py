@@ -20,6 +20,7 @@ ONNX, SENTENCE_TRANSFORMERS = "onnx", "sentence-transformers"
 # trained with (its 1_Pooling/config.json or model card); a wrong one raises no error, it only makes the vectors worse.
 MEAN, CLS, LAST, OUTPUT = "mean", "cls", "last", "output"
 DEFAULT_MODEL_FILE = "model.fp32.onnx"
+TITLE = "{title}"  # in a passage_prefix: replaced by the chunk's title when it is embedded
 
 
 @dataclass(frozen=True)
@@ -33,7 +34,7 @@ class Profile:
     runtime: str
     dims: int
     max_tokens: int          # tokens of one text, with prefix and special tokens
-    passage_prefix: str
+    passage_prefix: str      # may hold TITLE: each chunk's own title goes there (passage_prefix_for)
     query_prefix: str
     files: dict[str, str]
     packages: tuple[str, ...]  # their versions are recorded with the vectors
@@ -48,6 +49,13 @@ class Profile:
             raise ValueError(f"{self.name}: pooling {self.pooling!r} is not {MEAN}, {CLS}, {LAST} or {OUTPUT}")
         if self.runtime == ONNX and self.model_file not in self.files:
             raise ValueError(f"{self.name}: model_file {self.model_file!r} is not one of its pinned files")
+        if TITLE in self.passage_prefix and self.runtime != ONNX:
+            raise ValueError(f"{self.name}: a {TITLE} passage prefix needs the {ONNX} runtime")
+
+    def passage_prefix_for(self, title: str | None) -> str:
+        """The prefix of one passage: TITLE becomes the chunk's title, or "none" when it has none (Gemma's format)."""
+        clean = " ".join((title or "").replace("|", "-").split())
+        return self.passage_prefix.replace(TITLE, clean or "none")
 
 
 # e5-small's cutoff is provisional and a weak filter: its off-topic scores overlap its on-topic ones.
@@ -123,10 +131,12 @@ PROFILES = {profile.name: profile for profile in (
     # Text only: the export's image, video and audio inputs are given empty. Cutoff 0.69 (2026-12-07): best found +
     # rejected on g10-science-all-chapters-200-draft, and again on held-out questions (g10-science-cutoff-holdout-draft
     # and heredity_10S04): en 96% found / 90% off-topic rejected, ne 78% / 92%.
+    # Passages carry their item's title in the model's document format (2026-12-08, heredity_10S04 + 70 probes, with
+    # 300/60 chunks): at 0.69 off-topic queries shown 12/56 -> 3/56, same recall; "title: none" was the format before.
     Profile(
         name="embeddinggemma-2", repo="onnx-community/embeddinggemma-2-ONNX",
         revision="daa72c51243991dfcaf9f9137d2c573d8f7790c0", license="apache-2.0", runtime=ONNX, dims=768,
-        max_tokens=512, passage_prefix="title: none | text: ", query_prefix="task: search result | query: ",
+        max_tokens=512, passage_prefix="title: {title} | text: ", query_prefix="task: search result | query: ",
         pooling=OUTPUT, model_file="model_quantized.onnx",
         files={"model_quantized.onnx": "d06edd601f851c633a2519304cbeb8dc6170d7ceb61b436625c17fb9b6e74953",
                "model_quantized.onnx_data": "278a7ff1248c3618e4bd11a607fc54f7bdc7778854230f3956d3f86bd9db4f3b",
